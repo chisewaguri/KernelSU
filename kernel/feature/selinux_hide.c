@@ -109,10 +109,15 @@ static write_op_fn orig_context_write, orig_access_write;
 #define ksu_task_security_struct cred_security_struct
 #endif
 
+static bool selinux_hide_applies_to_uid(uid_t uid)
+{
+    return uid == 2000 || uid >= 10000;
+}
+
 static ssize_t my_write_context(struct file *file, char *buf, size_t size)
 {
-    // apply to all app uids
-    if (likely(current_uid().val < 10000)) {
+    // apply to app and shell uids
+    if (likely(!selinux_hide_applies_to_uid(current_uid().val))) {
         return orig_context_write(file, buf, size);
     }
     char *canon = NULL;
@@ -149,8 +154,8 @@ out:
 
 static ssize_t my_write_access(struct file *file, char *buf, size_t size)
 {
-    // apply to all app uids
-    if (likely(current_uid().val < 10000)) {
+    // apply to app and shell uids
+    if (likely(!selinux_hide_applies_to_uid(current_uid().val))) {
         return orig_access_write(file, buf, size);
     }
     char *scon = NULL, *tcon = NULL;
@@ -248,7 +253,7 @@ static u32 ptrace_parent_sid(void)
 typedef int (*setprocattr_fn)(const char *name, void *value, size_t size);
 static int __nocfi my_setprocattr(const char *name, void *value, size_t size)
 {
-    if (likely(current_uid().val < 10000)) {
+    if (likely(!selinux_hide_applies_to_uid(current_uid().val))) {
         goto call_orig;
     }
 
@@ -353,7 +358,7 @@ static int __nocfi my_inode_setxattr(struct dentry *dentry, const char *name, co
     u32 sid = current_sid(), newsid, backup_sid;
     int rc, backup_rc;
 
-    if (likely(current_uid().val < 10000) || strcmp(name, XATTR_NAME_SELINUX))
+    if (likely(!selinux_hide_applies_to_uid(current_uid().val)) || strcmp(name, XATTR_NAME_SELINUX))
         goto call_orig;
 
     // Keep native force parsing for callers with CAP_MAC_ADMIN
@@ -509,7 +514,7 @@ typedef int (*sel_open_handle_status_fn)(struct inode *inode, struct file *filp)
 static sel_open_handle_status_fn orig_sel_open_handle_status, *sel_open_handle_status_slot;
 static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
 {
-    if (likely(current_uid().val >= 10000 && ksu_selinux_hide_enabled)) {
+    if (likely(selinux_hide_applies_to_uid(current_uid().val) && ksu_selinux_hide_enabled)) {
         void *data = fake_status;
         if (data) {
             filp->private_data = data;
