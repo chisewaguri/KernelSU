@@ -102,13 +102,11 @@ void ksu_unmark_all_process(void)
 // Returns whether @t has to stay marked for its next exec to be seen
 static bool update_exec_slow(struct task_struct *t, const struct cred *cred)
 {
-#ifdef __aarch64__
     if (t->pid == 1 || is_init(cred)) {
         set_tsk_thread_flag(t, TIF_KSU_EXEC_SLOW);
         return true;
     }
     clear_tsk_thread_flag(t, TIF_KSU_EXEC_SLOW);
-#endif
     return false;
 }
 

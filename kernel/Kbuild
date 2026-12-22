@@ -10,19 +10,11 @@ kernelsu-objs += hook/setuid_hook.o
 kernelsu-objs += hook/syscall_event_bridge.o
 kernelsu-objs += hook/syscall_hook_manager.o
 kernelsu-objs += hook/tp_marker.o
-ifeq ($(CONFIG_ARM64),y)
 kernelsu-objs += hook/arm64/branch_insn.o
 kernelsu-objs += hook/arm64/direct_hook.o
 kernelsu-objs += hook/arm64/direct_stubs.o
 kernelsu-objs += hook/arm64/patch_memory.o
 kernelsu-objs += hook/arm64/syscall_hook.o
-else ifeq ($(CONFIG_X86_64),y)
-kernelsu-objs += hook/x86_64/patch_memory.o
-kernelsu-objs += hook/x86_64/syscall_hook.o
-else ifeq ($(CONFIG_RISCV),y)
-kernelsu-objs += hook/riscv64/patch_memory.o
-kernelsu-objs += hook/riscv64/syscall_hook.o
-endif
 
 kernelsu-objs += infra/file_wrapper.o
 kernelsu-objs += infra/event_queue.o
@@ -75,9 +67,6 @@ endif
 ifeq ($(CONFIG_KSU_DEBUG),y)
 ccflags-y += -DCONFIG_KSU_DEBUG=1
 endif
-ifeq ($(CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER),y)
-ccflags-y += -DCONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER=1
-endif
 endif
 
 ccflags-y += -I$(srctree)/security/selinux -I$(srctree)/security/selinux/include
@@ -99,7 +88,6 @@ endif
 
 ccflags-y += -I$(KSU_KERNEL_DIR) -I$(KSU_KERNEL_DIR)/include
 
-ifeq ($(CONFIG_ARM64),y)
 $(obj)/hook/arm64/ksu_asm_offsets.h: $(obj)/hook/arm64/asm_offsets.s FORCE
 	$(call filechk,offsets,__KSU_ASM_OFFSETS_H__)
 
@@ -107,7 +95,6 @@ targets += hook/arm64/asm_offsets.s
 clean-files += hook/arm64/asm_offsets.s hook/arm64/ksu_asm_offsets.h
 AFLAGS_hook/arm64/direct_stubs.o := -I$(obj)/hook/arm64
 $(obj)/hook/arm64/direct_stubs.o: $(obj)/hook/arm64/ksu_asm_offsets.h
-endif
 
 # preinit runner: a static nolibc binary embedded into kernelsu, see preinit/.
 # It is built against the installed UAPI headers of the target kernel
@@ -128,9 +115,9 @@ KSU_RUNNER_CFLAGS := $(CLANG_FLAGS) -std=gnu11 -Os -Wall \
 # The runner is exec'd by PID 1, so it has to load on every page size a
 # target can use: the kernel rejects a PT_LOAD whose p_offset and p_vaddr
 # disagree modulo PAGE_SIZE (elf_map() computes p_offset - ELF_PAGEOFFSET()
-# and vm_mmap() returns -EINVAL for an unaligned offset). ld.lld defaults to
-# 4K on x86_64 and 64K on arm64, so pin the maximum and lay the segments out
-# contiguously instead of relying on the emulation's default.
+# and vm_mmap() returns -EINVAL for an unaligned offset). Pin the maximum to 64K
+# and lay the segments out contiguously instead of relying on the linker's
+# default.
 KSU_RUNNER_LDFLAGS := -static -nostdlib -e _start --gc-sections -s \
 	-z max-page-size=0x10000 -z noseparate-code
 

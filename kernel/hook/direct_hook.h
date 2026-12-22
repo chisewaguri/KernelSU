@@ -1,13 +1,11 @@
 #ifndef __KSU_H_DIRECT_HOOK
 #define __KSU_H_DIRECT_HOOK
 
-#include <linux/init.h>
-#include <linux/types.h>
-
-#ifdef __aarch64__
 #include <linux/atomic.h>
 #include <linux/compat.h>
 #include <linux/fs.h>
+#include <linux/init.h>
+#include <linux/types.h>
 
 // same layout as the one private to fs/exec.c
 struct ksu_user_arg_ptr {
@@ -37,18 +35,5 @@ void ksu_direct_hook_exit(void);
 // Patch or restore the call sites after a feature they serve was toggled.
 // Does nothing in tracepoint mode.
 int ksu_direct_hook_refresh(void);
-#else
-static inline int ksu_direct_hook_init(void)
-{
-    return -EOPNOTSUPP;
-}
-static inline void ksu_direct_hook_exit(void)
-{
-}
-static inline int ksu_direct_hook_refresh(void)
-{
-    return 0;
-}
-#endif
 
 #endif

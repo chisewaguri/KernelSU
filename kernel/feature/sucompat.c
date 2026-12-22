@@ -109,15 +109,9 @@ static __always_inline bool ksu_is_user_string_su(const char __user **filename_u
 	 * NOTE: get_user rets EFAULT on err, so if we are copying a pointer
 	 * that goes to nothing, we also detect that and ret fast
 	 *
-	 * first read overreads, reading 8 bytes, "bin/su\0?" /  4 bytes, "su\0?" when we only need 7/3
-	 * but this is fine as we are guaranteed alignment, hardware provides trailing garbeg
-	 * if it is specially crafted and hits a page guard, we just get EFAULT anyway
-	 *
-	 * on 64-bit we do this in 2 word compare, 4 on 32-bit, little endian only!
-	 *
+	 * we do this in 2 word compare, little endian only!
 	 */
 
-#if defined(__aarch64__)
 	// last 8 of the 15 bytes, so a path ending right at a page end still matches
 	if (get_user(buf, (uintptr_t __user *)((char __user *)fn_p + 7)))
 		return false;
@@ -125,32 +119,6 @@ static __always_inline bool ksu_is_user_string_su(const char __user **filename_u
 	if (likely(buf != *(uintptr_t *)(su + 7)))
 		return false;
 
-#elif defined(CONFIG_64BIT)
-	if (get_user(buf, &fn_p[1]))
-		return false;
-
-	if (likely((buf & 0x00FFFFFFFFFFFFFFUL) != (su_p[1] & 0x00FFFFFFFFFFFFFFUL)))
-		return false;
-
-#else
-	if (get_user(buf, &fn_p[3]))
-		return false;
-
-	if (likely((buf & 0x00FFFFFFUL) != (su_p[3] & 0x00FFFFFFUL)))
-		return false;
-
-	if (unlikely(get_user(buf, &fn_p[2])))
-		return false;
-
-	if (buf != su_p[2])
-		return false;
-
-	if (unlikely(get_user(buf, &fn_p[1])))
-		return false;
-
-	if (unlikely(buf != su_p[1]))
-		return false;
-#endif
 	// last word
 	if (unlikely(get_user(buf, &fn_p[0])))
 		return false;
@@ -211,7 +179,6 @@ long ksu_handle_stat_sucompat(int orig_nr, struct pt_regs *regs)
     return ksu_handle_path_sucompat(orig_nr, regs);
 }
 
-#ifdef __aarch64__
 long ksu_retry_path_sucompat(int nr, struct pt_regs *regs, long ret)
 {
     char path[sizeof(su_path) + 1];
@@ -229,7 +196,6 @@ long ksu_retry_path_sucompat(int nr, struct pt_regs *regs, long ret)
     ksu_redirect_su_path(nr, regs, &ret);
     return ret;
 }
-#endif
 
 // Run ksud with the root profile instead of su. Returns false if this exec is
 // not for su or cannot be redirected, and the caller has to issue it as it is.

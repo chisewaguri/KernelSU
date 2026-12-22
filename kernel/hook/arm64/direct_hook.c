@@ -1,5 +1,3 @@
-#ifdef __aarch64__
-
 #include <linux/cred.h>
 #include <linux/delay.h>
 #include <linux/err.h>
@@ -422,5 +420,3 @@ void __exit ksu_direct_hook_exit(void)
     ksu_unmark_all_process();
     pr_info("direct_hook: removed\n");
 }
-
-#endif /* __aarch64__ */

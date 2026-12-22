@@ -130,7 +130,6 @@ long __nocfi ksu_hook_execveat(int orig_nr, const struct pt_regs *regs)
     return ksu_hook_execve_common(orig_nr, regs, true);
 }
 
-#ifdef __aarch64__
 // Stands in for do_execveat_common() when its stub finds something to do: the
 // path is su, sulog wants every root exec, or TIF_KSU_EXEC_SLOW is set. Owns
 // @filename like the original does.
@@ -202,7 +201,6 @@ out:
     atomic_dec(&ksu_cold_inflight);
     return ret;
 }
-#endif
 
 long __nocfi ksu_hook_setresuid(int orig_nr, const struct pt_regs *regs)
 {

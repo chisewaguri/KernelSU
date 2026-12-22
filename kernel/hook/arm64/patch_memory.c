@@ -3,8 +3,6 @@
  * Copyright (C) 2023 bmax121. All Rights Reserved.
  */
 
-#ifdef __aarch64__
-
 #include "../patch_memory.h"
 #include "klog.h" // IWYU pragma: keep
 #include "linux/cpumask.h"
@@ -225,5 +223,3 @@ void *scan_call_to(void *start, size_t size, void *target)
 
     return NULL;
 }
-
-#endif /* __aarch64__ */

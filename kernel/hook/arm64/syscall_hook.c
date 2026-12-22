@@ -1,5 +1,3 @@
-#ifdef __aarch64__
-
 #include "../syscall_hook.h"
 
 #include <linux/atomic.h>
@@ -287,5 +285,3 @@ clear_state:
 
     pr_info("all syscall hooks restored\n");
 }
-
-#endif /* __aarch64__ */

@@ -9,18 +9,12 @@
 #include <linux/types.h>
 #include "linux/version.h"
 
-#ifdef __aarch64__
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0)
 #include "asm/text-patching.h" // IWYU pragma: keep
 #elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 14, 0)
 #include "asm/patching.h" // IWYU pragma: keep
 #else
 #include "asm/insn.h" // IWYU pragma: keep
-#endif
-#elif defined(__x86_64__) || defined(__riscv)
-#include <asm/ptrace.h>
-#else
-#error "Unsupported arch"
 #endif
 
 #define KSU_PATCH_TEXT_FLUSH_DCACHE 1

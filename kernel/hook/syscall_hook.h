@@ -2,24 +2,11 @@
 #define __KSU_H_KSU_SYSCALL_HOOK
 #include <asm/syscall.h>
 
-#if defined(__x86_64__)
-typedef sys_call_ptr_t syscall_fn_t;
-#elif defined(__riscv)
-typedef long (*syscall_fn_t)(const struct pt_regs *);
-#endif
-
 extern syscall_fn_t *ksu_syscall_table;
 
 // The kernel's own implementation of @nr. Handlers call this one rather than
 // the table entry, which may be the hook they were called from.
-#ifdef __aarch64__
 syscall_fn_t ksu_syscall_orig(int nr);
-#else
-static inline syscall_fn_t ksu_syscall_orig(int nr)
-{
-    return ksu_syscall_table[nr];
-}
-#endif
 
 // Dispatcher slot number in syscall table
 extern int ksu_dispatcher_nr;
@@ -59,14 +46,8 @@ void ksu_syscall_table_hook(int nr, syscall_fn_t fn, syscall_fn_t *old);
 void ksu_syscall_table_unhook(int nr);
 
 void ksu_syscall_hook_init(void);
-#ifdef __aarch64__
 // Only needed by the tracepoint, so it is not part of ksu_syscall_hook_init()
 void ksu_syscall_dispatcher_init(void);
-#else
-static inline void ksu_syscall_dispatcher_init(void)
-{
-}
-#endif
 void ksu_syscall_hook_exit(void);
 
 #endif

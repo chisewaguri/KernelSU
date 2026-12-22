@@ -15,7 +15,6 @@
 #include <linux/kallsyms.h>
 #include <linux/rcupdate.h>
 #include <linux/security.h>
-#include <linux/version.h>
 #include "avc.h"
 
 #include "feature/avc_spoof.h"
@@ -24,9 +23,7 @@
 #include "runtime/ksud_boot.h"
 #include "infra/seccomp_cache.h"
 
-#ifdef CONFIG_ARM64
 #include "hook/arm64/branch_insn.h"
-#endif
 
 /* changelog
  *
@@ -70,8 +67,6 @@ static __always_inline void ksu_slow_avc_audit_inline(u32 *tsid)
 	pr_info("selinux_hide: slow_avc_audit: replace tsid: %u with priv_app_sid: %u\n", *tsid, priv_app_sid);
 	*tsid = priv_app_sid;
 }
-
-#if defined(CONFIG_ARM64)
 
 #ifndef __overloadable
 #define __overloadable __attribute__((overloadable))
@@ -187,75 +182,6 @@ static void ksu_exit_slow_avc_audit_hook(void)
 	synchronize_rcu_tasks();
 #endif
 }
-
-#elif defined(CONFIG_KPROBES)
-
-#include <linux/kprobes.h>
-#include <linux/slab.h>
-#include "arch.h"
-
-static struct kprobe *slow_avc_audit_kp;
-static int slow_avc_audit_pre_handler(struct kprobe *p, struct pt_regs *regs)
-{
-#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 4, 0)
-	u32 *tsid = (u32 *)&PT_REGS_PARM3(regs);
-#else
-	u32 *tsid = (u32 *)&PT_REGS_PARM2(regs);
-#endif
-	ksu_slow_avc_audit_inline(tsid);
-
-	return 0;
-}
-
-static struct kprobe *__init_kprobe(const char *name, kprobe_pre_handler_t handler)
-{
-	struct kprobe *kp = kzalloc(sizeof(struct kprobe), GFP_KERNEL);
-	if (!kp)
-		return NULL;
-	kp->symbol_name = name;
-	kp->pre_handler = handler;
-
-	int ret = register_kprobe(kp);
-	pr_info("%s: register %s kprobe: %d\n", __func__, name, ret);
-	if (ret) {
-		kfree(kp);
-		return NULL;
-	}
-
-	return kp;
-}
-
-static void __destroy_kprobe(struct kprobe **kp_ptr)
-{
-	struct kprobe *kp = *kp_ptr;
-	if (!kp)
-		return;
-	unregister_kprobe(kp);
-	synchronize_rcu();
-	kfree(kp);
-	*kp_ptr = NULL;
-}
-
-static void ksu_init_slow_avc_audit_hook(void)
-{
-	int ret = ksu_selinux_get_sids();
-	if (ret)
-		pr_info("selinux_hide: sid grab fail?\n");
-
-	slow_avc_audit_kp = __init_kprobe("slow_avc_audit", slow_avc_audit_pre_handler);
-}
-
-static void ksu_exit_slow_avc_audit_hook(void)
-{
-	__destroy_kprobe(&slow_avc_audit_kp);
-}
-
-#else /* ! CONFIG_KPROBES */
-
-#define ksu_init_slow_avc_audit_hook() do { } while (0)
-#define ksu_exit_slow_avc_audit_hook() do { } while (0)
-
-#endif /* ! CONFIG_KPROBES */
 
 void ksu_avc_spoof_enable(void);
 void ksu_avc_spoof_disable(void);
