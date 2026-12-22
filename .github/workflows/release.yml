@@ -26,8 +26,6 @@ jobs:
                 ksud_platform_name=$(basename "$dir")
                 if [ -f "$dir/ksud" ]; then
                   mv "$dir/ksud" "ksud/$ksud_platform_name"
-                elif [ -f "$dir/ksud.exe" ]; then
-                  mv "$dir/ksud.exe" "ksud/$ksud_platform_name.exe"
                 fi
             fi
           done
