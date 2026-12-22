@@ -12,6 +12,8 @@ kernelsu-objs += hook/syscall_hook_manager.o
 kernelsu-objs += hook/tp_marker.o
 ifeq ($(CONFIG_ARM64),y)
 kernelsu-objs += hook/arm64/branch_insn.o
+kernelsu-objs += hook/arm64/direct_hook.o
+kernelsu-objs += hook/arm64/direct_stubs.o
 kernelsu-objs += hook/arm64/patch_memory.o
 kernelsu-objs += hook/arm64/syscall_hook.o
 else ifeq ($(CONFIG_X86_64),y)
@@ -96,6 +98,16 @@ endif
 endif
 
 ccflags-y += -I$(KSU_KERNEL_DIR) -I$(KSU_KERNEL_DIR)/include
+
+ifeq ($(CONFIG_ARM64),y)
+$(obj)/hook/arm64/ksu_asm_offsets.h: $(obj)/hook/arm64/asm_offsets.s FORCE
+	$(call filechk,offsets,__KSU_ASM_OFFSETS_H__)
+
+targets += hook/arm64/asm_offsets.s
+clean-files += hook/arm64/asm_offsets.s hook/arm64/ksu_asm_offsets.h
+AFLAGS_hook/arm64/direct_stubs.o := -I$(obj)/hook/arm64
+$(obj)/hook/arm64/direct_stubs.o: $(obj)/hook/arm64/ksu_asm_offsets.h
+endif
 
 # preinit runner: a static nolibc binary embedded into kernelsu, see preinit/.
 # It is built against the installed UAPI headers of the target kernel

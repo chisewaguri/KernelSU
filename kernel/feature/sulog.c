@@ -2,6 +2,7 @@
 #include <linux/compiler_types.h>
 
 #include "feature/sulog.h"
+#include "hook/direct_hook.h"
 #include "klog.h" // IWYU pragma: keep
 #include "policy/feature.h"
 #include "sulog/event.h"
@@ -19,8 +20,14 @@ static int sulog_feature_get(u64 *value)
 static int sulog_feature_set(u64 value)
 {
     bool enable = value != 0;
+    int ret;
 
     ksu_sulog_enabled = enable;
+    ret = ksu_direct_hook_refresh();
+    if (ret && enable) {
+        ksu_sulog_enabled = false;
+        return ret;
+    }
     pr_info("sulog: set to %d\n", enable);
     return 0;
 }

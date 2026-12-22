@@ -12,6 +12,7 @@
 
 #include "adb_root.h"
 #include "arch.h"
+#include "hook/direct_hook.h"
 #include "policy/feature.h"
 #include "selinux/selinux.h"
 
@@ -195,6 +196,11 @@ long ksu_adb_root_handle_execveat(struct pt_regs *regs)
     return 0;
 }
 
+bool ksu_adb_root_is_enabled(void)
+{
+    return static_key_enabled(&ksu_adb_root);
+}
+
 static int kernel_adb_root_feature_get(u64 *value)
 {
     *value = static_key_enabled(&ksu_adb_root) ? 1 : 0;
@@ -204,10 +210,17 @@ static int kernel_adb_root_feature_get(u64 *value)
 static int kernel_adb_root_feature_set(u64 value)
 {
     bool enable = value != 0;
+    int ret;
+
     if (enable) {
         static_key_enable(&ksu_adb_root.key);
     } else {
         static_key_disable(&ksu_adb_root.key);
+    }
+    ret = ksu_direct_hook_refresh();
+    if (ret && enable) {
+        static_key_disable(&ksu_adb_root.key);
+        return ret;
     }
     pr_info("adb_root: set to %d\n", enable);
     return 0;

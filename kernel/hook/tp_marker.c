@@ -10,6 +10,7 @@
 
 static DEFINE_SPINLOCK(tracepoint_reg_lock);
 static bool ksu_only_listener;
+bool ksu_tracepoint_active __read_mostly;
 
 void ksu_tp_marker_lock(unsigned long *flags)
 {
@@ -23,6 +24,9 @@ void ksu_tp_marker_unlock(unsigned long *flags)
 
 static void set_syscall_tracepoint(struct task_struct *t, bool enable)
 {
+    if (!READ_ONCE(ksu_tracepoint_active))
+        return;
+
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 11, 0)
     if (enable)
         set_task_syscall_work(t, SYSCALL_TRACEPOINT);
@@ -95,6 +99,19 @@ void ksu_unmark_all_process(void)
     handle_process_mark(false);
 }
 
+// Returns whether @t has to stay marked for its next exec to be seen
+static bool update_exec_slow(struct task_struct *t, const struct cred *cred)
+{
+#ifdef __aarch64__
+    if (t->pid == 1 || is_init(cred)) {
+        set_tsk_thread_flag(t, TIF_KSU_EXEC_SLOW);
+        return true;
+    }
+    clear_tsk_thread_flag(t, TIF_KSU_EXEC_SLOW);
+#endif
+    return false;
+}
+
 void ksu_mark_running_process(void)
 {
     struct task_struct *p, *t;
@@ -114,7 +131,10 @@ void ksu_mark_running_process(void)
         bool is_shell = uid == 2000;
         // before boot completed, we shall mark init for marking zygote
         bool is_init = t->pid == 1;
-        ksu_mark_task(t, ksu_root_process || is_zygote_process || is_shell || is_init || ksu_is_allow_uid(uid));
+        // before the mark, which is what makes an exec look at this flag
+        bool exec_slow = update_exec_slow(t, cred);
+        ksu_mark_task(t, ksu_root_process || is_zygote_process || is_shell || is_init || exec_slow ||
+                             ksu_is_allow_uid(uid));
         put_cred(cred);
     }
     read_unlock(&tasklist_lock);

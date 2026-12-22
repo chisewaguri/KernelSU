@@ -226,12 +226,15 @@ bool ksu_has_syscall_hook(int nr)
 
 void __init ksu_syscall_hook_init(void)
 {
-    int ni_slot;
-
     memset(syscall_hooks, 0, sizeof(syscall_hooks));
 
     ksu_syscall_table = (syscall_fn_t *)ksu_resolve_symbol_for_functable_hook("sys_call_table");
     pr_info("sys_call_table=0x%lx", (unsigned long)ksu_syscall_table);
+}
+
+void __init ksu_syscall_dispatcher_init(void)
+{
+    int ni_slot;
 
     if (!ksu_syscall_table)
         return;

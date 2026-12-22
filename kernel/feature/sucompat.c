@@ -22,6 +22,7 @@
 #include "runtime/ksud.h"
 #include "feature/sucompat.h"
 #include "policy/app_profile.h"
+#include "hook/direct_hook.h"
 #include "hook/syscall_hook.h"
 #include "supercall/supercall.h"
 #include "sulog/event.h"
@@ -43,7 +44,15 @@ static int su_compat_feature_get(u64 *value)
 static int su_compat_feature_set(u64 value)
 {
     bool enable = value != 0;
+    int ret;
+
     ksu_su_compat_enabled = enable;
+    ret = ksu_direct_hook_refresh();
+    // the handlers check the flag themselves, so only enabling can fail
+    if (ret && enable) {
+        ksu_su_compat_enabled = false;
+        return ret;
+    }
     pr_info("su_compat: set to %d\n", enable);
     return 0;
 }
@@ -201,6 +210,26 @@ long ksu_handle_stat_sucompat(int orig_nr, struct pt_regs *regs)
 {
     return ksu_handle_path_sucompat(orig_nr, regs);
 }
+
+#ifdef __aarch64__
+long ksu_retry_path_sucompat(int nr, struct pt_regs *regs, long ret)
+{
+    char path[sizeof(su_path) + 1];
+    long len;
+
+    if (!ksu_su_compat_enabled || !ksu_is_allow_uid_for_current(current_uid().val))
+        return ret;
+
+    // not untagged: the syscall itself just accepted this pointer, and MTE
+    // would refuse it without its tag
+    len = strncpy_from_user(path, (const char __user *)PT_REGS_PARM2(regs), sizeof(path));
+    if (len != sizeof(su_path) - 1 || memcmp(path, su_path, sizeof(su_path)))
+        return ret;
+
+    ksu_redirect_su_path(nr, regs, &ret);
+    return ret;
+}
+#endif
 
 // Run ksud with the root profile instead of su. Returns false if this exec is
 // not for su or cannot be redirected, and the caller has to issue it as it is.

@@ -59,6 +59,14 @@ void ksu_syscall_table_hook(int nr, syscall_fn_t fn, syscall_fn_t *old);
 void ksu_syscall_table_unhook(int nr);
 
 void ksu_syscall_hook_init(void);
+#ifdef __aarch64__
+// Only needed by the tracepoint, so it is not part of ksu_syscall_hook_init()
+void ksu_syscall_dispatcher_init(void);
+#else
+static inline void ksu_syscall_dispatcher_init(void)
+{
+}
+#endif
 void ksu_syscall_hook_exit(void);
 
 #endif

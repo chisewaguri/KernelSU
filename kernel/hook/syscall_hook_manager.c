@@ -13,6 +13,7 @@
 #include "arch.h"
 #include "infra/symbol_resolver.h"
 #include "klog.h" // IWYU pragma: keep
+#include "hook/direct_hook.h"
 #include "hook/syscall_hook_manager.h"
 #include "hook/tp_marker.h"
 #include "feature/sucompat.h"
@@ -218,6 +219,7 @@ static void __init ksu_register_sys_enter(void)
 {
     int ret;
 
+    WRITE_ONCE(ksu_tracepoint_active, true);
     init_tp_probes();
     ksu_mark_running_process();
     ret = register_trace_prio_sys_enter(ksu_sys_enter_handler, NULL, INT_MIN);
@@ -225,6 +227,7 @@ static void __init ksu_register_sys_enter(void)
         pr_err("hook_manager: failed to register sys_enter tracepoint: %d\n", ret);
         remove_tp_probes();
         ksu_unmark_all_process();
+        WRITE_ONCE(ksu_tracepoint_active, false);
         return;
     }
 
@@ -234,9 +237,9 @@ static void __init ksu_register_sys_enter(void)
 }
 #endif
 
-void __init ksu_syscall_hook_manager_init(void)
+static void __init ksu_dispatcher_hook_init(void)
 {
-    pr_info("hook_manager: ksu_hook_manager_init called\n");
+    ksu_syscall_dispatcher_init();
 
     // Register syscall hooks via dispatcher
     ksu_register_syscall_hook(__NR_setresuid, ksu_hook_setresuid);
@@ -248,6 +251,14 @@ void __init ksu_syscall_hook_manager_init(void)
 #if defined(CONFIG_HAVE_SYSCALL_TRACEPOINTS) && defined(CONFIG_TRACEPOINTS)
     ksu_register_sys_enter();
 #endif
+}
+
+void __init ksu_syscall_hook_manager_init(void)
+{
+    pr_info("hook_manager: ksu_hook_manager_init called\n");
+
+    if (ksu_direct_hook_init())
+        ksu_dispatcher_hook_init();
 
     ksu_setuid_hook_init();
     ksu_sucompat_init();
@@ -256,12 +267,14 @@ void __init ksu_syscall_hook_manager_init(void)
 void __exit ksu_syscall_hook_manager_exit(void)
 {
     pr_info("hook_manager: ksu_hook_manager_exit called\n");
+    ksu_direct_hook_exit();
 #if defined(CONFIG_HAVE_SYSCALL_TRACEPOINTS) && defined(CONFIG_TRACEPOINTS)
     if (sys_enter_registered) {
         remove_tp_probes();
         unregister_trace_sys_enter(ksu_sys_enter_handler, NULL);
         tracepoint_synchronize_unregister();
         ksu_unmark_all_process();
+        WRITE_ONCE(ksu_tracepoint_active, false);
         pr_info("hook_manager: sys_enter tracepoint unregistered\n");
     }
 #endif

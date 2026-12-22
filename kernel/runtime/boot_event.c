@@ -1,5 +1,6 @@
 #include "feature/selinux_hide.h"
 #include "feature/avc_spoof.h"
+#include "hook/direct_hook.h"
 #include <linux/err.h>
 #include <linux/fs.h>
 #include <linux/namei.h>
@@ -70,6 +71,7 @@ void on_boot_completed(void)
 {
     ksu_boot_completed = true;
     pr_info("on_boot_completed!\n");
+    ksu_direct_hook_refresh();
     track_throne(true);
     ksu_selinux_hide_drop_backup_if_unused();
     ksu_avc_spoof_late_init();

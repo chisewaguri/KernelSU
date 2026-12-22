@@ -6,6 +6,15 @@
 
 // Keep KSU marks separate from the syscall flag shared by all tracepoint users
 #define TIF_KSU_SYSCALL_TRACEPOINT_REDIRECT 62
+// Next exec has to reach the C handler whatever its path is. Set on init and
+// inherited by its children, which drop it with their first exec.
+#define TIF_KSU_EXEC_SLOW 61
+// Set while a handler replays an exec, which must not be handled again
+#define TIF_KSU_EXEC_BYPASS 60
+
+// False when the syscalls are hooked directly. The marks above are maintained
+// either way, the syscall tracepoint flag only when this is set.
+extern bool ksu_tracepoint_active;
 
 static inline bool ksu_task_marked(struct task_struct *t)
 {

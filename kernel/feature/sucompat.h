@@ -16,4 +16,9 @@ long ksu_handle_execve_sucompat(int orig_nr, struct pt_regs *regs);
 // @is_su: the caller already knows that the path is su
 bool ksu_try_execve_sucompat(struct pt_regs *regs, bool execveat, bool is_su, long *retp);
 
+#ifdef __aarch64__
+// Called after syscall @nr failed with @ret. Returns what userspace should see.
+long ksu_retry_path_sucompat(int nr, struct pt_regs *regs, long ret);
+#endif
+
 #endif

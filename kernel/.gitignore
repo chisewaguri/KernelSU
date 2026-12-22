@@ -25,3 +25,5 @@ ksu_uapi.h
 .clangd
 out
 preinit/runner.elf
+hook/arm64/asm_offsets.s
+hook/arm64/ksu_asm_offsets.h

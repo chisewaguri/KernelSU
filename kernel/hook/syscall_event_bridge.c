@@ -16,6 +16,7 @@
 #include "policy/app_profile.h"
 #include "runtime/ksud.h"
 #include "sulog/event.h"
+#include "hook/direct_hook.h"
 #include "hook/syscall_hook.h"
 #include "hook/syscall_event_bridge.h"
 #include "feature/adb_root.h"
@@ -128,6 +129,80 @@ long __nocfi ksu_hook_execveat(int orig_nr, const struct pt_regs *regs)
 {
     return ksu_hook_execve_common(orig_nr, regs, true);
 }
+
+#ifdef __aarch64__
+// Stands in for do_execveat_common() when its stub finds something to do: the
+// path is su, sulog wants every root exec, or TIF_KSU_EXEC_SLOW is set. Owns
+// @filename like the original does.
+noinline __used int __nocfi ksu_cold_execveat_common(int fd, struct filename *filename, struct ksu_user_arg_ptr argv,
+                                                     struct ksu_user_arg_ptr envp, int flags)
+{
+    struct pt_regs *regs = task_pt_regs(current);
+    int nr = regs->syscallno;
+    bool execveat = nr == __NR_execveat;
+    const char __user **filename_user =
+        execveat ? (const char __user **)&PT_REGS_PARM2(regs) : (const char __user **)&PT_REGS_SYSCALL_PARM1(regs);
+    const char __user *const __user *argv_user = argv.ptr.native;
+    struct ksu_sulog_pending_event *pending_root_execve = NULL;
+    bool current_is_init;
+    bool replayed = false;
+    long ret;
+
+    atomic_inc(&ksu_cold_inflight);
+    current_is_init = is_init(current_cred());
+
+    if (IS_ERR_OR_NULL(filename) || (nr != __NR_execve && !execveat))
+        goto do_exec;
+
+    if (static_branch_unlikely(&ksud_execve_key)) {
+        if (execveat)
+            ksu_execveat_hook_ksud(regs);
+        else
+            ksu_execve_hook_ksud(regs);
+    }
+
+    if (unlikely(current->pid == 1) && !(flags & AT_EMPTY_PATH)) {
+        set_thread_flag(TIF_KSU_EXEC_BYPASS);
+        replayed = ksu_preinit_handle_execve(filename_user, argv_user, nr, regs, &ret);
+        clear_thread_flag(TIF_KSU_EXEC_BYPASS);
+        if (replayed)
+            goto out_putname;
+    }
+
+    if (current_euid().val == 0)
+        pending_root_execve = ksu_sulog_capture_root_execve(*filename_user, argv_user, GFP_KERNEL);
+
+    if (current->pid != 1 && current_is_init) {
+        ksu_handle_init_mark_tracker(filename_user);
+        ret = execveat ? ksu_adb_root_handle_execveat(regs) : ksu_adb_root_handle_execve(regs);
+        if (ret)
+            pr_err("adb root failed: %ld\n", ret);
+        // adb root moves the environment
+        envp.ptr.native =
+            (const char __user *const __user *)(execveat ? PT_REGS_SYSCALL_PARM4(regs) : PT_REGS_PARM3(regs));
+    } else if (ksu_su_compat_enabled && !strcmp(filename->name, "/system/bin/su")) {
+        set_thread_flag(TIF_KSU_EXEC_BYPASS);
+        replayed = ksu_try_execve_sucompat(regs, execveat, true, &ret);
+        clear_thread_flag(TIF_KSU_EXEC_BYPASS);
+        if (replayed)
+            goto out_putname;
+    }
+
+do_exec:
+    ret = ksu_orig_do_execveat_common(fd, filename, argv, envp, flags);
+    goto out;
+
+out_putname:
+    putname(filename);
+out:
+    ksu_sulog_emit_pending(pending_root_execve, ret, GFP_KERNEL);
+    // init's child may try another path after a failed exec
+    if (current->pid != 1 && (ret >= 0 || !current_is_init))
+        clear_thread_flag(TIF_KSU_EXEC_SLOW);
+    atomic_dec(&ksu_cold_inflight);
+    return ret;
+}
+#endif
 
 long __nocfi ksu_hook_setresuid(int orig_nr, const struct pt_regs *regs)
 {
