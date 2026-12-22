@@ -85,6 +85,9 @@ static __always_inline bool ksu_is_user_string_su(const char __user **filename_u
 	uintptr_t buf;
 	const char su[16] = SU_PATH;
 
+	if (unlikely(!filename_user || !*filename_user))
+		return false;
+
 	// sugar prep
 	uintptr_t *su_p = (uintptr_t *)su;
 	uintptr_t __user *fn_p = (uintptr_t __user *)untagged_addr(*(char **)filename_user);
@@ -105,7 +108,15 @@ static __always_inline bool ksu_is_user_string_su(const char __user **filename_u
 	 *
 	 */
 
-#ifdef CONFIG_64BIT
+#if defined(__aarch64__)
+	// last 8 of the 15 bytes, so a path ending right at a page end still matches
+	if (get_user(buf, (uintptr_t __user *)((char __user *)fn_p + 7)))
+		return false;
+
+	if (likely(buf != *(uintptr_t *)(su + 7)))
+		return false;
+
+#elif defined(CONFIG_64BIT)
 	if (get_user(buf, &fn_p[1]))
 		return false;
 
