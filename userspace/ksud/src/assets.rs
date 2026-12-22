@@ -43,27 +43,12 @@ mod android {
 #[cfg(target_os = "android")]
 pub use android::*;
 
-#[cfg(all(target_arch = "arm", target_os = "android"))]
-#[derive(RustEmbed)]
-#[folder = "bin/arm"]
-struct Asset;
-
-#[cfg(all(target_arch = "x86_64", target_os = "android"))]
-#[derive(RustEmbed)]
-#[folder = "bin/x86_64"]
-struct Asset;
-
-#[cfg(all(target_arch = "aarch64", target_os = "android"))]
+#[cfg(target_os = "android")]
 #[derive(RustEmbed)]
 #[folder = "bin/aarch64"]
 struct Asset;
 
-#[cfg(all(target_arch = "riscv64", target_os = "android"))]
-#[derive(RustEmbed)]
-#[folder = "bin/riscv64"]
-struct Asset;
-
-// If not Android, ie. macos, linux, windows, include all architectures.
+// off Android the assets keep their aarch64/ prefix, which `--arch` selects
 #[cfg(not(target_os = "android"))]
 #[derive(RustEmbed)]
 #[folder = "bin"]
