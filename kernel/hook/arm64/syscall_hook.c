@@ -31,8 +31,18 @@ struct syscall_hook_entry {
 static DEFINE_MUTEX(hooked_entries_lock);
 static struct syscall_hook_entry hooked_entries[16];
 static int hooked_count = 0;
+// Originals of every entry hooked so far, kept after unhooking for tasks that
+// are still inside a hook.
+static syscall_fn_t saved_syscalls[__NR_syscalls];
 static atomic_t ksu_dispatcher_inflight = ATOMIC_INIT(0);
 static DECLARE_WAIT_QUEUE_HEAD(ksu_dispatcher_wq);
+
+syscall_fn_t ksu_syscall_orig(int nr)
+{
+    syscall_fn_t orig = READ_ONCE(saved_syscalls[nr]);
+
+    return orig ? orig : READ_ONCE(ksu_syscall_table[nr]);
+}
 
 static int patch_syscall_table(int nr, syscall_fn_t fn)
 {
@@ -86,6 +96,7 @@ void ksu_syscall_table_hook(int nr, syscall_fn_t fn, syscall_fn_t *old)
         } else {
             pr_warn("hooked_entries full, cannot track syscall %d for restoration\n", nr);
         }
+        WRITE_ONCE(saved_syscalls[nr], orig);
     }
 
     patch_syscall_table(nr, fn);

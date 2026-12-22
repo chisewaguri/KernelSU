@@ -10,13 +10,24 @@ typedef long (*syscall_fn_t)(const struct pt_regs *);
 
 extern syscall_fn_t *ksu_syscall_table;
 
+// The kernel's own implementation of @nr. Handlers call this one rather than
+// the table entry, which may be the hook they were called from.
+#ifdef __aarch64__
+syscall_fn_t ksu_syscall_orig(int nr);
+#else
+static inline syscall_fn_t ksu_syscall_orig(int nr)
+{
+    return ksu_syscall_table[nr];
+}
+#endif
+
 // Dispatcher slot number in syscall table
 extern int ksu_dispatcher_nr;
 
 // Syscall hook handler type.
 // orig_nr: the original syscall number before redirection
 // regs: the original pt_regs from userspace
-// Handler is responsible for calling ksu_syscall_table[orig_nr](regs) if needed.
+// Handler is responsible for calling ksu_syscall_orig(orig_nr)(regs) if needed.
 typedef long (*ksu_syscall_hook_fn)(int orig_nr, const struct pt_regs *regs);
 
 // --- Dispatcher-based hook API (register/unregister) ---
