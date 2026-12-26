@@ -35,14 +35,12 @@ jobs:
         mv ksuinit-aarch64/ksuinit ./userspace/ksud/bin/aarch64/
         
     - name: Setup rustup
-      run: |
-        rustup update stable
-        rustup target add ${{ inputs.target }}
+      run: rustup target add ${{ inputs.target }}
 
     - uses: Swatinem/rust-cache@v2
       with:
-        workspaces: userspace/ksud
-        cache-targets: false
+        workspaces: . -> target
+        key: ksud-${{ inputs.target }}
 
     - uses: nttld/setup-ndk@v1
       id: setup-ndk
